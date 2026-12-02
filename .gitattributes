@@ -6,3 +6,4 @@ lab2/logs/** -text
 lab2/debug/member1/** -text
 lab2/images/*.png binary
 lab5/** text eol=lf
+lab5/images/*.png binary

@@ -1,82 +1,105 @@
+"""Trace the first sys_putc in the Lab 5 exit program with two GDBs."""
+
 import os
 import re
 import signal
-import subprocess as sp
+import subprocess
 import time
 from pathlib import Path
 
-directory = Path.cwd()
-output = directory / "obj/lab5-trace"
+output = Path("obj/lab5-trace").resolve()
 output.mkdir(exist_ok=True)
-qemu = os.environ.get("QEMU_DEBUG_BIN", str(Path.home() / "src/qemu-4.1.1/riscv64-softmmu/qemu-system-riscv64"))
+qemu = os.environ.get(
+    "QEMU_DEBUG_BIN",
+    str(Path.home() / "src/qemu-4.1.1/riscv64-softmmu/qemu-system-riscv64"),
+)
+port = int(os.environ.get("LAB5_GDB_PORT", "1245"))
 objdump = "riscv64-unknown-elf-objdump"
-port = 1245
 
-user = sp.check_output([objdump, "-d", "obj/__user_exit.out"], text=True)
-kernel = sp.check_output([objdump, "-d", "bin/kernel"], text=True)
-ecalls = re.findall(r"(?m)^\s*([0-9a-f]+):\s+[a-f0-9]+\s+ecall\s*$", user)
-trap_return = kernel.split("<__trapret>:", 1)[1]
-sret = re.search(r"(?m)^\s*([0-9a-f]+):\s+[a-f0-9]+\s+sret\s*$", trap_return)[1]
-assert ecalls
 
-host_commands = r"""
+def disassemble(path):
+    return subprocess.check_output([objdump, "-d", path], text=True)
+
+
+def symbol_address(disassembly, name):
+    pattern = rf"(?m)^([0-9a-f]+) <{re.escape(name)}>:$"
+    return int(re.search(pattern, disassembly)[1], 16)
+
+
+def instruction_address(disassembly, symbol, instruction):
+    function = disassembly.split(f"<{symbol}>:", 1)[1].split("\n\n", 1)[0]
+    pattern = rf"(?m)^\s*([0-9a-f]+):\s+[0-9a-f]+\s+{instruction}[ \t]*$"
+    return int(re.search(pattern, function)[1], 16)
+
+
+user = disassemble("obj/__user_exit.out")
+kernel = disassemble("bin/kernel")
+ecall = instruction_address(user, "sys_putc", "ecall")
+resume = ecall + 4
+handler = symbol_address(kernel, "syscall")
+sret = instruction_address(kernel, "__trapret", "sret")
+
+host_commands = rf"""
 set pagination off
 set confirm off
-break helper_raise_exception if exception == 8
+break helper_raise_exception if exception == 8 && env->pc == {ecall:#x}
 commands
 silent
-printf "QEMU ecall helper: exception=%u\n", exception
+printf "TCG helper: pc=%#lx priv=%lu exception=%u\n", env->pc, env->priv, exception
 bt 3
+disable 1
 continue
 end
 break riscv_cpu_do_interrupt
 commands
 silent
-if cs->exception_index == 8
-    printf "QEMU delivers ecall: exception_index=%d\n", cs->exception_index
+set $cpu = (RISCVCPU *)((char *)cs)
+if cs->exception_index == 8 && $cpu->env.pc == {ecall:#x}
+    printf "Deliver ecall: pc=%#lx priv=%lu exception=%d medeleg=%#lx stvec=%#lx\n", $cpu->env.pc, $cpu->env.priv, cs->exception_index, $cpu->env.medeleg, $cpu->env.stvec
     bt 3
+    disable 2
 end
 continue
 end
-break helper_sret if env->sepc >= 0x800020 && env->sepc < 0x810000
+break helper_sret if env->sepc == {resume:#x}
 commands
 silent
-printf "QEMU sret helper: priv=%lu sepc=%#lx mstatus=%#lx\n", env->priv, env->sepc, env->mstatus
+printf "TCG sret helper: priv=%lu sepc=%#lx mstatus=%#lx\n", env->priv, env->sepc, env->mstatus
 bt 3
+disable 3
 continue
 end
 run
 """
-breakpoints = chr(10).join("hbreak *0x" + addr for addr in ecalls)
 guest_commands = rf"""
 set pagination off
 set confirm off
 file bin/kernel
 target remote :{port}
 add-symbol-file obj/__user_exit.out
-{breakpoints}
+hbreak *{ecall:#x}
 continue
-set $user_pc = $pc
-printf "Before ecall: pc=%#lx a0=%lu a1=%lu\n", $pc, $a0, $a1
+printf "Before ecall: pc=%#lx a0=%lu a1=%lu sp=%#lx\n", $pc, $a0, $a1, $sp
 x/i $pc
 delete
-hbreak __alltraps
-"""
-# Delete resets the existing breakpoints but GDB's numbering keeps increasing.
-guest_commands = guest_commands + rf"""
-condition {len(ecalls)+1} ($scause == 8 && $sepc == $user_pc)
+hbreak __alltraps if $scause == 8 && $sepc == {ecall:#x}
 continue
 printf "Trap entry: pc=%#lx scause=%lu sepc=%#lx sstatus=%#lx\n", $pc, $scause, $sepc, $sstatus
+printf "Stack swap pending: sp=%#lx sscratch=%#lx\n", $sp, $sscratch
 delete
-hbreak *0x{sret}
-condition {len(ecalls)+2} ($sepc == $user_pc + 4)
+hbreak *{handler:#x} if $scause == 8 && $sepc == {ecall:#x}
+continue
+printf "Dispatcher: nr=%lu arg1=%lu tf.epc=%#lx\n", current->tf->gpr.a0, current->tf->gpr.a1, current->tf->epc
+printf "Stacks after SAVE_ALL: sp=%#lx tf.sp=%#lx sscratch=%#lx\n", $sp, current->tf->gpr.sp, $sscratch
+delete
+hbreak *{sret:#x} if $sepc == {resume:#x}
 continue
 printf "Before sret: pc=%#lx sepc=%#lx sstatus=%#lx a0=%lu\n", $pc, $sepc, $sstatus, $a0
 x/i $pc
 delete
-hbreak *($user_pc + 4)
+hbreak *{resume:#x}
 continue
-printf "After sret: pc=%#lx a0=%lu\n", $pc, $a0
+printf "After sret: pc=%#lx a0=%lu sp=%#lx\n", $pc, $a0, $sp
 x/i $pc
 detach
 """
@@ -84,27 +107,37 @@ detach
 (output / "guest.gdb").write_text(guest_commands)
 
 with (output / "host.log").open("w") as host_log:
-    host = sp.Popen(["gdb", "-nx", "-batch", "-x", str(output / "host.gdb"),
-                     "--args", str(qemu), "-machine", "virt", "-display", "none",
-                     "-monitor", "none", "-serial", f"file:{output / 'serial.log'}",
-                     "-bios", "default", "-device", "loader,file=bin/ucore.img,addr=0x80200000",
-                     "-gdb", f"tcp:127.0.0.1:{port}", "-S"],
-                    stdout=host_log, stderr=sp.STDOUT, start_new_session=True)
+    host = subprocess.Popen(
+        ["gdb", "-nx", "-batch", "-x", str(output / "host.gdb"), "--args", qemu,
+         "-machine", "virt", "-display", "none", "-monitor", "none", "-serial",
+         f"file:{output / 'serial.log'}", "-bios", "default", "-device",
+         "loader,file=bin/ucore.img,addr=0x80200000", "-gdb", f"tcp:127.0.0.1:{port}", "-S"],
+        stdout=host_log, stderr=subprocess.STDOUT, start_new_session=True,
+    )
     try:
-        # Detect the listening socket without consuming the GDB remote connection.
+        # Read the socket table without opening a connection to the GDB stub.
         for _ in range(100):
-            tcp = Path("/proc/net/tcp").read_text()
-            if f"0100007F:{port:04X}" in tcp:
-                break
             if host.poll() is not None:
-                raise RuntimeError("QEMU failed to launch under GDB")
+                raise RuntimeError("QEMU failed to launch under GDB; see host.log")
+            sockets = Path("/proc/net/tcp").read_text().splitlines()[1:]
+            if any(line.split()[1:4:2] == [f"0100007F:{port:04X}", "0A"] for line in sockets):
+                break
             time.sleep(0.1)
         else:
-            raise RuntimeError("QEMU GDB stub did not start")
-        result = sp.run(["gdb-multiarch", "-nx", "-batch", "-x", str(output / "guest.gdb")],
-                        timeout=20, text=True, stdout=sp.PIPE, stderr=sp.STDOUT)
-        (output / "guest.log").write_text(result.stdout)
-        result.check_returncode()
+            raise RuntimeError("QEMU GDB stub did not start; see host.log")
+        guest = subprocess.run(
+            ["gdb-multiarch", "-nx", "-batch", "-x", str(output / "guest.gdb")],
+            timeout=20, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        (output / "guest.log").write_text(guest.stdout)
+        guest.check_returncode()
     finally:
-        os.killpg(host.pid, signal.SIGTERM) if host.poll() is None else None
+        if host.poll() is None:
+            os.killpg(host.pid, signal.SIGTERM)
         host.wait(timeout=5)
+
+expected = ["TCG helper:", "Deliver ecall:", "TCG sret helper:"]
+host_log = (output / "host.log").read_text()
+if any(record not in host_log for record in expected):
+    raise RuntimeError("A QEMU breakpoint did not report the selected ecall; see host.log")
+print(f"Matched host and guest trace in {output}")
