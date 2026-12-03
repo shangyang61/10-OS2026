@@ -3,6 +3,11 @@
 
 #include <defs.h>
 
+/*
+ * RV64 陷阱帧按硬件 x0 到 x31 的序号排放寄存器。成员名采用 ABI 名称方便阅读，
+ * 例如 x2 是 sp，x10 是 a0。内核 syscall 访问结构体字段，汇编采用固定槽；新增或
+ * 移动成员必须同步 trapentry.S 的偏移和帧大小。
+ */
 struct pushregs
 {
     uintptr_t zero; // Hard-wired zero
@@ -39,6 +44,11 @@ struct pushregs
     uintptr_t t6;   // Temporary
 };
 
+/*
+ * 现场由 32 个通用寄存器槽与四个 CSR 槽组成。status 保存异常后的 SPP/SPIE 等信息，
+ * epc 是软件可以改写的恢复点，tval 与 cause 是异常处理的输入。比较 proc.h 的 context：
+ * 后者只用于内核线程切换，前者必须支持恢复任意时间被打断的用户指令。
+ */
 struct trapframe
 {
     struct pushregs gpr;

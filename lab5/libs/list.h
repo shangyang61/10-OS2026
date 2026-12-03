@@ -14,6 +14,12 @@
  * directly rather than using the generic single-entry routines.
  * */
 
+/*
+ * 【通用框架：侵入式双向链表】节点直接嵌在 Page、proc_struct 或 vma_struct 中。
+ * 链表函数只操作 prev/next；使用 le2proc、le2vma 等宏从成员地址恢复对象。
+ * 哨兵空表时前后都指向自己，遍历回到哨兵即结束。一个 PCB 分别嵌入 list_link 与
+ * hash_link，因而可同时出现在进程全局链与 PID 哈希桶。
+ */
 struct list_entry {
     struct list_entry *prev, *next;
 };

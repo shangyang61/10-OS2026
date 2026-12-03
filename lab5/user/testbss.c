@@ -5,6 +5,11 @@
 
 uint32_t bigarray[ARRAYSIZE];
 
+/*
+ * 【框架用户样例】读取整个 BSS 数组验证初始字节为零，读写正常后故意访问数组边界之外。
+ * 评分关注前一阶段的 BSS 与样例输出，以及内核对用户程序异常的处理。
+ * 编译器对预设越界访问报出的警告对应样例的这段代码。
+ */
 int
 main(void) {
     cprintf("Making sure bss works right...\n");

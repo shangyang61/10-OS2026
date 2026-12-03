@@ -11,6 +11,11 @@ struct mm_struct;
 
 // the virtual continuous memory area(vma), [vm_start, vm_end),
 // addr belong to a vma means  vma.vm_start<= addr <vma.vm_end
+/*
+ * 【框架：VMA】记录半开用户虚拟区间、逻辑权限、所属 mm 及链表节点。
+ * VM_STACK 表示栈用途，供保护页和缺页处理判断。继承权限由复制 VMA 实现，
+ * 真正的硬件检查仍依赖页表叶项。
+ */
 struct vma_struct
 {
     struct mm_struct *vm_mm; // the set of vma using the same PDT
@@ -29,6 +34,11 @@ struct vma_struct
 #define VM_STACK 0x00000008
 
 // the control struct for a set of vma using the same PDT
+/*
+ * 【框架：一个地址空间】VMA 链与缓存给软件描述用户区，pgdir 供软件修改硬件页表，
+ * mm_count 统计有多少 PCB 使用它。page_ref 则统计某个物理页的映射引用，
+ * 两者会在 CLONE_VM 和 COW 中呈现不同的变化方式。
+ */
 struct mm_struct
 {
     list_entry_t mmap_list;        // linear list link which sorted by start addr of vma

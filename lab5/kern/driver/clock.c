@@ -30,6 +30,11 @@ static uint64_t timebase;
  * clock_init - initialize 8253 clock to interrupt 100 times per second,
  * and then enable IRQ_TIMER.
  * */
+/*
+ * 【框架：定时中断源】计算时钟间隔并设置 supervisor 定时中断允许位，使用 SBI
+ * 注册第一笔定时事件。后续每个时钟事件由 trap.c 重新安排，间隔的来源是 time CSR
+ * 与代码中的平台设定。调度政策在 trap/schedule 中执行，驱动提供定期触发时机。
+ */
 void clock_init(void) {
     // divided by 500 when using Spike(2MHz)
     // divided by 100 when using QEMU(10MHz)

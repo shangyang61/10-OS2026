@@ -3,6 +3,12 @@
 
     .section .text,"ax",%progbits
     .globl kern_entry
+/*
+ * 【框架：OpenSBI 到高地址内核】RISC-V 启动参数 a0 给 hart ID，a1 给 DTB 物理地址。
+ * 先保存这两个值，再由过渡根页表的链接虚拟地址减直映偏移，取得物理页号写入 satp。
+ * sfence.vma 配合新页表，随后将 sp 与 PC 置到高地址内核映射，进入 kern_init。
+ * 过渡表用大页覆盖启动所需区间，正式页表由 pmm_init 按具体段重新建立。
+ */
 kern_entry:
     # a0: hartid
     # a1: dtb physical address
@@ -54,6 +60,12 @@ bootstacktop:
     .align PGSHIFT
     .global boot_page_table_sv39
 # 分配 4KiB 内存给预设的三级页表
+/*
+ * 【框架：过渡页表的最后一个根项】两个地址数字要分清：内核链接在高半区，
+ * QEMU loader 把镜像放在 DRAM 的 0x80200000。这里的 1 GiB 映射以
+ * 0xffffffffc0000000 和 0x80000000 分别作为映射起点，覆盖内核加载点；
+ * 最后一个根槽的 PPN 和权限描述这条大页映射。
+ */
 boot_page_table_sv39:
     # 0xffffffff_c0000000 map to 0x80000000 (1G)
     # 前 511 个页表项均设置为 0 ，因此 V=0 ，意味着是空的(unmapped)

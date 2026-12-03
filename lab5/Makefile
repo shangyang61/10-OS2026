@@ -120,6 +120,9 @@ $(call add_files_cc,$(call listf_cc,$(USRCDIR)),uprog,$(UCFLAGS))
 
 UOBJS	:= $(call read_packet,ulibs libs)
 
+# 框架先把每个用户样例与用户运行库链接成独立的静态 ELF。tools/user.ld 决定用户
+# 虚拟地址与 _start；反汇编和符号表方便单独检查用户程序。调试时应同时加载这个 ELF
+# 与 bin/kernel，用户代码符号不会因字节整体嵌入内核镜像而自动成为内核调试符号。
 define uprog_ld
 __user_bin__ := $$(call ubinfile,$(1))
 USER_BINS += $$(__user_bin__)
@@ -170,6 +173,9 @@ kernel = $(call totarget,kernel)
 
 $(kernel): tools/kernel.ld
 
+# 用户 ELF 作为 binary 输入一并链接到内核，GNU 链接器生成 _binary_* 符号。
+# 用户程序既保留自己的 ELF 头及段信息，又可被内核按起点和长度找到。
+# bin/kernel 带内核符号便于 GDB；其二进制镜像由 objcopy 生成供 QEMU loader 使用。
 $(kernel): $(KOBJS) $(USER_BINS)
 	@echo + ld $@
 	$(V)$(LD) $(LDFLAGS) -T tools/kernel.ld -o $@ $(KOBJS) --format=binary $(USER_BINS) --format=default
@@ -217,6 +223,9 @@ TARGETS: $(TARGETS)
 QEMUOPTS = -hda $(UCOREIMG) -drive file=$(SWAPIMG),media=disk,cache=writeback
 
 .PHONY: qemu spike
+# 正常启动使用 QEMU virt 和默认的 OpenSBI，loader 把内核镜像放到 0x80200000。
+# debug 目标在此基础上开放 GDB remote stub 并暂停 CPU。GDB 监视的是模拟的 RV64
+# 指令和 CSR；宿主侧跟踪 QEMU 本身需要另一份 GDB，运行 tools/trace_ecall.py 即可。
 qemu: $(UCOREIMG) $(SWAPIMG) $(SFSIMG)
 #	$(V)$(QEMU) -kernel $(UCOREIMG) -nographic
 	$(V)$(QEMU) \
@@ -251,6 +260,9 @@ run-%: build-%
 run-nox-%: build-%
 	$(V)$(QEMU) -serial mon:stdio $(QEMUOPTS) -nographic
 
+# 通过目标名选择要由 user_main 装入的内嵌程序，同时保留调用方给出的 DEFS。
+# 评分构建由 DEBUG_GRADE 打开最终断点路径。touch 让负责选择程序的 proc.c
+# 重新编译，切换样例时不需要重新编译所有用户运行库。
 build-%: touch
 	$(V)$(MAKE) $(MAKEOPTS) "DEFS=$(DEFS) -DTEST=$* -DTESTSTART=$(RUN_PREFIX)$*_out_start -DTESTSIZE=$(RUN_PREFIX)$*_out_size"
 
@@ -266,6 +278,9 @@ MAKEOPTS		:= --quiet --no-print-directory
 
 GRADE_TMP	:= /tmp/lab5_grade
 
+# 评分从源码复制到临时目录，注入少量内核断言，再交给课程评分脚本逐个启动样例。
+# 固定 GDB 端口上的评分 QEMU 依次运行；不要并行启动两个默认评分任务。
+# 每个样例有行为检查和内核通用检查，13 个样例全部通过时总分是 130。
 grade:
 	$(V)$(MAKE) $(MAKEOPTS) clean
 	$(V)$(RM) -rf $(GRADE_TMP)

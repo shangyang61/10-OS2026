@@ -32,6 +32,9 @@ def instruction_address(disassembly, symbol, instruction):
     return int(re.search(pattern, function)[1], 16)
 
 
+# 从本轮构建的反汇编定位 sys_putc 的 ecall、内核 syscall 和真正的 sret。
+# 用户 PC 与 EPC+4 用来关联同一次调用的两份日志。注释会改变源码行号；
+# 使用指令地址和符号推导能避免对旧截图或旧编译器地址的依赖。
 user = disassemble("obj/__user_exit.out")
 kernel = disassemble("bin/kernel")
 ecall = instruction_address(user, "sys_putc", "ecall")
@@ -39,6 +42,10 @@ resume = ecall + 4
 handler = symbol_address(kernel, "syscall")
 sret = instruction_address(kernel, "__trapret", "sret")
 
+# 宿主侧断点针对 QEMU 原生进程。TCG 翻译 ecall 后会调用 raise helper，
+# 异常交付处可看 medeleg 和 stvec；TCG 的 sret helper 从 sepc 取得返回目标，
+# 并由 SPP 选择返回模式。对 PC 加条件是为了跟踪同一个字符输出调用，
+# 各断点记录短调用栈后自动继续，另一份 GDB 才能推动虚拟 CPU。
 host_commands = rf"""
 set pagination off
 set confirm off
@@ -71,6 +78,10 @@ continue
 end
 run
 """
+# 客体侧通过 remote stub 调试 RV64。加载 kernel 和独立用户 ELF 后，按
+# 用户 ecall、__alltraps、内核分发器、sret 及用户恢复地址顺序布置硬件断点。
+# 对照 sp/sscratch 和 trapframe，能解释软件如何换栈；对照硬件 sepc 与保存帧 EPC，
+# 能解释为何分发时两者短暂不同以及最后如何写回。
 guest_commands = rf"""
 set pagination off
 set confirm off

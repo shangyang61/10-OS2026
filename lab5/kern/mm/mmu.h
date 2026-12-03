@@ -35,6 +35,12 @@
  */
 
 // page directory index
+/*
+ * 【本实验使用 Sv39】以这组实际宏为准：VA 位 [38:30]、[29:21]、[20:12] 是三层
+ * 各 9 位索引，[11:0] 是页内偏移。512 个 8 字节 PTE 放入一个 4 KiB 表页。
+ * 用 PTE_ADDR 取 PPN 并转换成物理字节地址，低十位保留标志和软件位。
+ * 上方 Sv32 示意是框架历史资料。
+ */
 #define PDX1(la) ((((uintptr_t)(la)) >> PDX1SHIFT) & 0x1FF)
 #define PDX0(la) ((((uintptr_t)(la)) >> PDX0SHIFT) & 0x1FF)
 
@@ -70,6 +76,11 @@
 #define PTE_PPN_SHIFT 10 // offset of PPN in a physical address
 
 // page table entry (PTE) fields
+/*
+ * PTE_V 决定条目有效，R/W/X 定义叶映射访问权，U 控制 U 态访问，A/D 是访问/写入标志。
+ * COW 在 riscv.h 使用软件保留位，CPU 依然按 R/W/X 权限检查。通过 COW 时撤销 W，
+ * S 态处理器借助软件位区分“本来就只读”与“写时可复制”。
+ */
 #define PTE_V 0x001    // Valid
 #define PTE_R 0x002    // Read
 #define PTE_W 0x004    // Write

@@ -27,6 +27,11 @@ default_init(void) {
  *   注意：这里传入的通常是一整段连续空闲区，所以只建一个块头。
  * */
 static void
+/*
+ * 【Lab 2 分配器：登记连续空闲区】每个物理页有 Page 描述符，空闲块头记录连续块长度，
+ * 空闲链按物理页位置维护。将检测到的可用区间挂入链表，后续可进行首次适配、拆分及合并。
+ * 内核保留区域不会经这个入口交给空闲链。
+ */
 default_init_memmap(struct Page *base, size_t n) {
     assert(n > 0);
     struct Page *p = base;
@@ -66,6 +71,11 @@ default_init_memmap(struct Page *base, size_t n) {
  *   计数只减 n，不是减整块。
  * */
 static struct Page *
+/*
+ * 【Lab 2 分配器：选择并拆分块】顺序查找首个容量足够的空闲块。取出的 n 页
+ * 可用作内核栈、用户数据或页表。剩余区间重新登记为自由块，空闲页总数按实际取出的页数减少。
+ * 分配接口返回的是物理页描述符，调用方以 page2kva 得到能在 C 中访问的数据地址。
+ */
 default_alloc_pages(size_t n) {
     assert(n > 0);
     if (n > nr_free) {
@@ -112,6 +122,11 @@ default_alloc_pages(size_t n) {
  *   不重复增加空闲页数。
  * */
 static void
+/*
+ * 【Lab 2 分配器：归还与相邻合并】将释放区间插回地址有序的空闲链后，
+ * 比较前后块是否在物理上紧邻，再合并以减少外部碎片。已被有效 PTE 持有的数据页不能
+ * 直接走这一步；page_remove_pte 负责对引用计数归零的页面调用归还。
+ */
 default_free_pages(struct Page *base, size_t n) {
     assert(n > 0);
     struct Page *p = base;

@@ -37,6 +37,9 @@ def write_text(path, text):
         f.write(text)
 
 
+# 评分工具在临时源码中定位函数定义和匹配的右花括号。扫描区分注释、字符串与字符，
+# 避免把注释内的大括号当控制结构；因此教学用注释可以写在函数旁边。
+# 实际的钩子在 proc_init 末尾和 init_main 入口执行，分别检查启动的不同阶段。
 def find_function(text, name):
     """Return (declaration_start, opening_brace, closing_brace_end).
 

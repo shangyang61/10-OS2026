@@ -10,6 +10,11 @@
 // pmm_manager is a physical memory management class. A special pmm manager - XXX_pmm_manager
 // only needs to implement the methods in pmm_manager class, then XXX_pmm_manager can be used
 // by ucore to manage the total physical memory space.
+/*
+ * 【框架：分配器接口】上层仅依赖初始化、登记空闲区、分配连续页、释放连续页、查询
+ * 剩余页和自检这组函数。选定 first-fit 后，用户进程创建、物理页复制和 COW 仍通过
+ * 同一 PMM 边界申请资源；页分配策略与 VMA 遍历相互独立。
+ */
 struct pmm_manager
 {
     const char *name;                                 // XXX_pmm_manager's name
@@ -56,6 +61,11 @@ void print_pgdir(void);
  * where the machine's maximum 256MB of physical memory is mapped and returns the
  * corresponding physical address.  It panics if you pass it a non-kernel virtual address.
  * */
+/*
+ * PADDR 把内核直映虚拟地址换为物理地址。例如 setup_pgdir 给 C 返回 pgdir 指针，
+ * proc->pgdir 则需要物理基址用于写 satp。用户虚拟地址的转换应查该进程页表，
+ * 固定直映偏移只适用于内核的直映区间。
+ */
 #define PADDR(kva)                                                 \
     ({                                                             \
         uintptr_t __m_kva = (uintptr_t)(kva);                      \
@@ -70,6 +80,11 @@ void print_pgdir(void);
  * KADDR - takes a physical address and returns the corresponding kernel virtual
  * address. It panics if you pass an invalid physical address.
  * */
+/*
+ * KADDR 做直映方向的转换。拿到 PTE 的物理页号后，内核需要先还原物理字节地址，
+ * 再得到可读写的虚拟指针，才能访问对应的页内容。get_pte 用这一方法逐级访问页表，
+ * copy_range 通过 page2kva 对实际数据页使用同样的地址关系。
+ */
 #define KADDR(pa)                                                \
     ({                                                           \
         uintptr_t __m_pa = (pa);                                 \
@@ -135,6 +150,11 @@ pde2page(pde_t pde)
     return pa2page(PDE_ADDR(pde));
 }
 
+/*
+ * Page 引用数随叶映射的安装、移除与替换更新。连续物理页分配器处理的是空闲块，
+ * 而引用数决定一页何时可以归还这里的物理分配器。COW 模式可在多个进程中分别保留
+ * 有效用户映射，只有最后一条映射撤销才释放旧页。
+ */
 static inline int
 page_ref(struct Page *page)
 {

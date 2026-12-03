@@ -61,6 +61,10 @@
 #define KSTACKSIZE (KSTACKPAGE * PGSIZE) // sizeof kernel stack
 
 #define USERTOP 0x80000000
+/*
+ * 用户栈顶部与用户地址区间的上界一致，栈向低地址增长。USTACKSIZE 定义预留虚拟范围，
+ * 实际物理页可以按需分配。进程的 kstack 处于内核地址空间，与这里的用户栈上界和大小无关。
+ */
 #define USTACKTOP USERTOP
 #define USTACKPAGE 256                   // # of pages in user stack
 #define USTACKSIZE (USTACKPAGE * PGSIZE) // sizeof user stack

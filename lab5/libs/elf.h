@@ -6,6 +6,11 @@
 #define ELF_MAGIC   0x464C457FU         // "\x7FELF" in little endian
 
 /* file header */
+/*
+ * 【框架：磁盘 ELF 格式】e_entry 是用户虚拟入口；e_phoff/e_phnum/e_phentsize
+ * 定位程序头表。链接时嵌入的是带完整 ELF 头的文件，而不是单独一段机器码。
+ * 调试符号可以帮助 GDB 定位函数，运行装载主要依据程序头。
+ */
 struct elfhdr {
     uint32_t e_magic;     // must equal ELF_MAGIC
     uint8_t e_elf[12];
@@ -25,6 +30,11 @@ struct elfhdr {
 };
 
 /* program section header */
+/*
+ * 【框架：单个段的装载描述】p_offset 指向文件内内容，p_va 指定其用户虚拟地址，
+ * p_filesz/p_memsz 分别给出文件大小和需占用的内存大小。p_flags 转换成 VMA 和 PTE
+ * 权限。程序头中的地址与为它实际分配的物理页由页表建立关联。
+ */
 struct proghdr {
     uint32_t p_type;   // loadable code or data, dynamic linking info,etc.
     uint32_t p_flags;  // read/write/execute bits

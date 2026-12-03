@@ -16,6 +16,12 @@
 int kern_init(void) __attribute__((noreturn));
 void grade_backtrace(void);
 
+/*
+ * 【框架：从汇编启动进入 C】清 BSS 后解析 DTB，初始化控制台与内存管理；
+ * 再注册 stvec、完成 VMA 自检、创建 idle 和 init。最后安装时钟并开启中断，
+ * 进入 cpu_idle。依赖关系要能解释出来：只有 PMM 和 kmalloc 就绪才能分配 PCB；
+ * 只有当前进程和 trap 路径准备好之后，才打开可能触发抢占的定时器。
+ */
 int kern_init(void)
 {
     extern char edata[], end[];

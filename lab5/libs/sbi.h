@@ -26,6 +26,12 @@
 #define SBI_REMOTE_SFENCE_VMA_ASID 7
 #define SBI_SHUTDOWN 8
 
+/*
+ * 【平台框架：S 态调用固件】这也是 ecall 指令，但这里执行者已经处于 S 态，
+ * 通过 SBI ABI 请求 OpenSBI 服务，调用号放在 a7。用户态 ucore 系统调用是 U→S，
+ * 用实验自定义的 a0 编号。输出字符的完整路径可能先 U→S，再由内核控制台 S→M。
+ * 双 GDB 以客体用户 PC 为条件，避免把固件调用误认为本次 SYS_putc 的入口。
+ */
 #define SBI_CALL(which, arg0, arg1, arg2) ({			\
 	register uintptr_t a0 asm ("a0") = (uintptr_t)(arg0);	\
 	register uintptr_t a1 asm ("a1") = (uintptr_t)(arg1);	\

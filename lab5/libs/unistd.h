@@ -4,6 +4,11 @@
 #define T_SYSCALL           0x80
 
 /* syscall number */
+/*
+ * 【共享框架：两侧共同使用的系统调用号】用户包装将编号置入 a0，内核以同一编号
+ * 索引分发表。编号之间可能有空洞；支持哪些调用取决于当前内核的表项。
+ * CLONE_VM 是进程创建标志，表达共享已有地址空间，与系统调用编号属于不同用途。
+ */
 #define SYS_exit            1
 #define SYS_fork            2
 #define SYS_wait            3

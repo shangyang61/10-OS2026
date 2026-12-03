@@ -6,6 +6,11 @@
  * cputch - writes a single character @c to stdout, and it will
  * increace the value of counter pointed by @cnt.
  * */
+/*
+ * 【框架：用户 printf 到内核控制台】通用 vprintfmt 按字符调用这个回调，
+ * 每个字符通过 sys_putc 触发一次 ecall。字符计数由用户库维护。
+ * 双 GDB 选择的 sys_putc('I') 正是 exit 样例第一段文字中的首字符。
+ */
 static void
 cputch(int c, int *cnt) {
     sys_putc(c);

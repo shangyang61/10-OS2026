@@ -94,6 +94,12 @@ static inline void __slob_free_pages(unsigned long kva, int order)
 
 static void slob_free(void *b, int size);
 
+/*
+ * 【框架：页内小对象分配】PCB、VMA 和 mm 的大小通常远小于一页。
+ * SLOB 用带单位数的空闲块尝试在现有页内切出空间；无足够空间时向 PMM 取整页，
+ * 登记到空闲链后再重试。大对象由独立的连续页路径处理。区别两个空闲统计：
+ * 内核堆里的自由字节与 PMM 可直接再分配的物理页不是同一层。
+ */
 static void *slob_alloc(size_t size, gfp_t gfp, int align)
 {
 	assert((size + SLOB_UNIT) < PAGE_SIZE);
@@ -155,6 +161,12 @@ static void *slob_alloc(size_t size, gfp_t gfp, int align)
 	}
 }
 
+/*
+ * 【框架及补充：归还小对象与物理页】把块按地址插回环，并仅在同一页内部合并邻居。
+ * 如果真正释放对象后形成完整自由页，将它先从 SLOB 链摘除，再归还 PMM。
+ * 新取来等待分配的一页暂时也有完整长度，必须保留给随后的分配步骤。
+ * 这条路径支撑 init_main 的空闲页基线检查，尤其是在大量 fork 创建临时 PCB 和 VMA 时。
+ */
 static void slob_free(void *block, int size)
 {
 	slob_t *cur, *b = (slob_t *)block;

@@ -6,6 +6,12 @@
 
     .text
     .globl switch_to
+/*
+ * 【继承 Lab 4：正常调度切换】a0 指向旧 context，a1 指向新 context。先把 ra、sp、
+ * s0 到 s11 存入旧 PCB，再从新 PCB 逐项装回。末尾 ret 使用刚载入的 ra，因此执行流
+ * 可以从另一个进程上次暂停处继续，也可以首次落到 forkret。此处不更换 satp，
+ * 根页表切换由 proc_run 完成。用户态返回还需要 __trapret 处理整份用户寄存器帧。
+ */
 switch_to:
     STORE ra, 0*REGBYTES(a0)
     STORE sp, 1*REGBYTES(a0)

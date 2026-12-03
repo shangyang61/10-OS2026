@@ -4,6 +4,11 @@
 OUTPUT_ARCH(riscv)
 ENTRY(kern_entry)
 
+/*
+ * 内核 C 符号按高地址链接。kernel_rodata 和 kernel_data 的对齐边界供 pmm_init
+ * 按权限映射；edata 到 end 是启动时清零的范围。QEMU loader 装入的是转换后的物理镜像，
+ * 先由启动汇编建立映射，再跳到链接所采用的高虚拟地址。
+ */
 BASE_ADDRESS = 0xFFFFFFFFC0200000;
 
 SECTIONS

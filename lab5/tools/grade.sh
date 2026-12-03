@@ -122,6 +122,9 @@ fail() {
     part_pos=`expr $part_pos + $pts`
 }
 
+# 【评分框架】启动 QEMU，将虚拟串口输出重定向到文件，并用远程 GDB 等待
+# readline 断点。完成进程回收与内存基线检查后会到达该位置，脚本再终止本轮 QEMU。
+# 故应同时检查串口日志、预期结束位置和评分结果，单靠某一句通过输出无法解释完整用例。
 run_qemu() {
     qemuextra=
     if [ "$brkfun" ]; then
@@ -199,6 +202,9 @@ check_result() {
     fi
 }
 
+# 参数中的普通字符串用固定字符串匹配，标记后的内容可以按整行正则匹配，
+# 也可以检查某个输出不存在。存在性检查用于确认用户程序运行到关键步骤；
+# 否定检查用于捕获框架指定的异常输出。每一用例的通用自检与其行为断言分别计分。
 check_regexps() {
     okay=yes
     not=0
@@ -318,6 +324,9 @@ qemuopts="-machine virt -nographic -bios default -device loader,file=bin/ucore.i
 ## set break-function, default is readline
 brkfun=readline
 
+# 每个样例用同一套通用检查，验证内核注入断言、物理页分配与页表自检、VMA 自检
+# 以及定时器初始化。它与用例自己的输出判定一起产生 check result 和 check output，
+# 作为复测统计的两个检查项。
 default_check() {
     pts=7
     check_regexps "$@"

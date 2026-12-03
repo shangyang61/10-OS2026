@@ -37,6 +37,11 @@ static uint64_t fdt64_to_cpu(uint64_t x) {
 }
 
 // 简化的内存信息提取函数
+/*
+ * 【框架：读取 QEMU 的设备树内存节点】DTB 是固件传给内核的平台描述。
+ * 读取 memory 节点的 reg 属性得到物理内存区间；设备树字段采用大端单元，需转换后
+ * 组合为 CPU 使用的整数。page_init 随后用同一范围布置 Page 描述符与可用区。
+ */
 static int extract_memory_info(uintptr_t dtb_vaddr, const struct fdt_header *header,
                               uint64_t *mem_base, uint64_t *mem_size) {
     uint32_t struct_offset = fdt32_to_cpu(header->off_dt_struct);
@@ -104,6 +109,10 @@ static int extract_memory_info(uintptr_t dtb_vaddr, const struct fdt_header *hea
 static uint64_t memory_base = 0;
 static uint64_t memory_size = 0;
 
+/*
+ * 将 boot_dtb 中保存的物理地址转到内核直映地址，读取并检查 FDT 头，
+ * 再解析内存。此阶段位于内存分配器建立之前，解析需依赖启动页表已有的映射。
+ */
 void dtb_init(void) {
     cprintf("DTB Init\n");
     cprintf("HartID: %ld\n", boot_hartid);

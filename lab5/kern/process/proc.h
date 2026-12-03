@@ -7,6 +7,12 @@
 #include <memlayout.h>
 
 // process's state in his life cycle
+/*
+ * 【框架：进程状态机】UNINIT 是创建过程中的暂态，wakeup_proc 发布 RUNNABLE。
+ * 此单核调度模型中正在执行的任务也使用 RUNNABLE，current 指明此刻的运行者。
+ * do_wait 可使父进程 SLEEPING；子退出或 kill 可触发唤醒。do_exit 把结束执行的
+ * 进程置成 ZOMBIE，父 wait 才会摘除并释放最后的 PCB 和内核栈。
+ */
 enum proc_state
 {
     PROC_UNINIT = 0, // uninitialized
@@ -15,6 +21,11 @@ enum proc_state
     PROC_ZOMBIE,     // almost dead, and wait parent proc to reclaim his resource
 };
 
+/*
+ * 【框架：内核切换现场】与 switch.S 的槽顺序绑定。ra、sp 与 s0-s11 足以恢复
+ * 在内核函数调用边界暂停的执行流，其他临时寄存器由编译器的 ABI 负责。
+ * trapframe 记录中断可发生在任意指令处时需要保存的完整 GPR 和相关 CSR。
+ */
 struct context
 {
     uintptr_t ra;
@@ -39,6 +50,12 @@ struct context
 
 extern list_entry_t proc_list;
 
+/*
+ * 【框架：PCB 的多重职责】state/pid/runs 供调度和识别；kstack/context/tf 供执行恢复；
+ * mm 与 pgdir 分别指向可读的地址空间描述符和供硬件使用的根页表物理基址。
+ * list_link、hash_link 允许同时进入全局链和 PID 哈希；cptr 是最年轻子进程，
+ * optr 与 yptr 串起同父兄弟。exit_code、wait_state、flags 协调子进程回收和延迟退出。
+ */
 struct proc_struct
 {
     enum proc_state state;                  // Process state

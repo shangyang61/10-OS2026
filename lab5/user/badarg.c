@@ -1,6 +1,11 @@
 #include <stdio.h>
 #include <ulib.h>
 
+/*
+ * 【框架用户样例】先验证无效 PID 与不合法的状态地址都被拒绝，再用自身栈上的 int
+ * 接收有效子进程的退出码。被拒绝的调用不能抢先消费僵尸子进程的退出记录，
+ * 后续的合法等待仍须成功。这对应 do_wait 的校验与回收顺序。
+ */
 int
 main(void) {
     int pid, exit_code;
